@@ -133,13 +133,13 @@ export async function runSyllabusExtraction(opts: {
     filename: sourceFilename,
   });
 
-  // 32K output cap — gemma's full output budget. Bedrock Opus emits much
-  // tighter JSON (~2K tokens per syllabus per plan.md §4.5); drop this
-  // back to 8192 in production. Tracked in prod-changes.md.
+  // Bedrock-only budget: Nova Pro emits tight JSON (~2K tokens per syllabus
+  // per plan.md §4.5); 8192 leaves comfortable headroom without paying for
+  // gemma's noisier 32K-token dev budget.
   const result = await llm.opus({
     system,
     messages: [{ role: "user", content: [{ text: userPrompt }] }],
-    maxTokens: 32768,
+    maxTokens: 8192,
     temperature: 0,
   });
 
