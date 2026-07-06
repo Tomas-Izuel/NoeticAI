@@ -1,0 +1,31 @@
+# Reverse proxy + automatic TLS (Let's Encrypt via Caddy's built-in ACME) for
+# the NoeticAI server API. Deploy alongside infra/docker-compose.prod.yml.
+#
+# PLACEHOLDER HOSTNAME: replace api.noeticai.example below with the real prod
+# API hostname before deploying (see the DNS step in
+# docs/pipelines/2026-07-05-bedrock-only-migration/04-aws-rollout.md). Caddy
+# only issues a certificate for the hostname(s) actually listed here, and
+# only once that hostname's DNS A record points at the instance's Elastic IP
+# and port 80/443 are reachable (ACME HTTP-01 challenge).
+#
+# NOTE: an existing GitHub Actions health check
+# (.github/workflows/deploy.yml) already probes
+# https://app.noeticai.me/api/auth/get-session — if that hostname is the
+# real, already-DNS-configured prod API domain, use it here instead of the
+# placeholder and skip the DNS step in the runbook. Confirm with the domain
+# registrar / whoever owns noeticai.me before assuming this.
+api.noeticai.example {
+	encode gzip
+
+	# NoeticAI server (apps/server) — Bun/Hono API. No web/landing routing
+	# here: those deploy to Vercel per the verified rollout facts. If the
+	# `web` compose service is intentionally kept running (see the note in
+	# docker-compose.prod.yml), add a second site block or a path-based
+	# `handle` here — do not blend it into this API host silently.
+	reverse_proxy server:8080
+
+	log {
+		output file /var/log/caddy/api.noeticai.example.log
+		format json
+	}
+}

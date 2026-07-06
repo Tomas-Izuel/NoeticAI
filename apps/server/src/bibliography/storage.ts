@@ -1,27 +1,23 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
+import { putObject, getObjectBytes, deleteObject } from "../storage/s3-client";
 
-// Resolve the server root from this file's location:
-//   src/bibliography/storage.ts → two levels up → apps/server
-const SERVER_ROOT = (() => {
-  const here = fileURLToPath(new URL(".", import.meta.url));
-  return join(here, "..", "..");
-})();
-
-const UPLOADS_DIR = join(SERVER_ROOT, "uploads", "sources");
+// AWS rollout: source PDFs live in S3 (bucket noeticai-docs-prod) under the
+// "sources/" prefix, replacing the earlier local-filesystem implementation.
+// See docs/pipelines/2026-07-05-bedrock-only-migration/04-aws-rollout.md.
+const KEY_PREFIX = "sources/";
 
 export interface StoredFile {
+  /** S3 object key (e.g. "sources/<uuid>-<name>.pdf"). Persisted as
+   *  sources.source_path — kept as `relativePath` to avoid churn at the
+   *  (unchanged) router.ts call site. */
   relativePath: string;
-  absolutePath: string;
   filename: string;
   bytes: number;
 }
 
 /**
- * Sanitize a user-supplied filename for safe on-disk storage.
- * - Strips any path separators (prevents directory traversal).
+ * Sanitize a user-supplied filename for safe storage.
+ * - Strips any path separators (prevents directory traversal / key injection).
  * - Replaces non-alphanumeric characters (except hyphens/underscores) with
  *   hyphens so the result is a valid, readable slug.
  * - Always appends .pdf to enforce the extension.
@@ -43,41 +39,48 @@ function safeFilename(original: string): string {
 }
 
 /**
- * Write a source PDF to the local uploads directory and return path info.
+ * Upload a source PDF to S3 and return key info.
  *
  * The stored filename is:
  *   `<randomUUID>-<sanitized-original-name>`
  *
- * relativePath is relative to SERVER_ROOT (e.g. "uploads/sources/...")
- * absolutePath is the full filesystem path.
- *
- * NOTE (prod-changes.md §Phase 4): this writes to local filesystem. Production
- * should swap this module for an S3/R2-backed implementation with signed URLs.
+ * relativePath is the S3 object key, e.g. "sources/<uuid>-<name>.pdf". It is
+ * persisted verbatim in sources.source_path and later passed to
+ * readSourcePdf() / deleteSourcePdf().
  */
 export async function storeSourcePdf(opts: {
   bytes: Uint8Array;
   originalFilename: string;
 }): Promise<StoredFile> {
-  await mkdir(UPLOADS_DIR, { recursive: true });
-
   const safe = safeFilename(opts.originalFilename);
   const filename = `${randomUUID()}-${safe}`;
-  const absolutePath = join(UPLOADS_DIR, filename);
-  const relativePath = join("uploads", "sources", filename);
+  const key = `${KEY_PREFIX}${filename}`;
 
-  await writeFile(absolutePath, opts.bytes);
+  await putObject({ key, body: opts.bytes, contentType: "application/pdf" });
 
   return {
-    relativePath,
-    absolutePath,
+    relativePath: key,
     filename,
     bytes: opts.bytes.length,
   };
 }
 
 /**
- * Resolve an absolute path from a relativePath stored in the sources row.
+ * Fetch a previously stored source PDF's bytes from S3 by key
+ * (sources.source_path). Replaces the old resolveSourcePath + readFile call
+ * site in bibliography/job.ts.
  */
-export function resolveSourcePath(relativePath: string): string {
-  return join(SERVER_ROOT, relativePath);
+export async function readSourcePdf(key: string): Promise<Uint8Array> {
+  return getObjectBytes(key);
+}
+
+/**
+ * Delete a source PDF from S3 by key. Replaces the old resolveSourcePath +
+ * unlink call site in bibliography/router.ts. This function does NOT swallow
+ * errors — callers that want best-effort cleanup semantics (as the DELETE
+ * /api/sources/:id route does) should wrap the call in try/catch themselves,
+ * same as the prior unlink() call site did.
+ */
+export async function deleteSourcePdf(key: string): Promise<void> {
+  await deleteObject(key);
 }

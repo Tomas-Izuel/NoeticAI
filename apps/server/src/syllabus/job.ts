@@ -1,6 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
@@ -10,12 +7,7 @@ import { llm, embed } from "../ai";
 import { parseLlmJson } from "../ai/json";
 import { extractPdfText } from "./extract";
 import { buildExtractionPrompt } from "./prompt";
-
-// Resolve server root so we can build absolute paths to stored PDFs.
-const SERVER_ROOT = (() => {
-  const here = fileURLToPath(new URL(".", import.meta.url));
-  return join(here, "..", "..");
-})();
+import { readSyllabusPdf } from "./storage";
 
 // ---------------------------------------------------------------------------
 // Zod validation schema for the LLM response
@@ -108,10 +100,9 @@ export async function runSyllabusExtraction(opts: {
   } = syllabusRow;
 
   // ------------------------------------------------------------------
-  // 2. Read PDF bytes + extract text.
+  // 2. Read PDF bytes (from S3, AWS rollout) + extract text.
   // ------------------------------------------------------------------
-  const absolutePath = join(SERVER_ROOT, sourcePath);
-  const pdfBytes = await readFile(absolutePath);
+  const pdfBytes = await readSyllabusPdf(sourcePath);
   const { text: pdfText, pageCount } = await extractPdfText(
     new Uint8Array(pdfBytes),
   );

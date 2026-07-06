@@ -1,0 +1,112 @@
+# Production compose file for the noeticai-prod EC2 instance (i-027491d6c98df7dfc,
+# t4g.medium, arm64, us-east-1d). Copy this file to /home/ec2-user/noeticai/
+# docker-compose.prod.yml on the instance (see
+# docs/pipelines/2026-07-05-bedrock-only-migration/04-aws-rollout.md for the
+# full runbook). .github/workflows/deploy.yml already targets this exact path
+# and these exact service names (`server`, `web`) via `docker compose -f
+# docker-compose.prod.yml pull/up ... server web` — do not rename services
+# without also updating that workflow.
+#
+# IMPORTANT — PGSSLROOTCERT gotcha: apps/server/Dockerfile bakes
+# `ENV PGSSLROOTCERT=/app/certs/rds-global-bundle.pem` unconditionally (it
+# anticipates a future RDS upgrade). packages/db/src/client.ts's resolveSsl()
+# turns any non-empty PGSSLROOTCERT into `ssl: { rejectUnauthorized: true }`,
+# which makes node-postgres *require* TLS on connect. The `postgres` service
+# below (pgvector/pgvector:pg16) does NOT have TLS enabled by default, so the
+# server container would fail to connect unless PGSSLROOTCERT is cleared here.
+# The `server` service below does exactly that (`PGSSLROOTCERT: ""`) — leave
+# it in place until/unless you migrate DATABASE_URL to RDS, at which point
+# remove the override so the baked-in CA bundle is used again.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a real password in the instance .env}
+      POSTGRES_DB: noeticai
+    volumes:
+      - noeticai_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d noeticai"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # No published ports — only `server` (same compose network) talks to it.
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    volumes:
+      - noeticai_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  server:
+    image: ghcr.io/tomas-izuel/noeticai-server:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - .env.server   # NOT committed — see the runbook's "Env of prod" section for the full var list
+    environment:
+      # See the PGSSLROOTCERT gotcha note above.
+      PGSSLROOTCERT: ""
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?}@postgres:5432/noeticai
+      REDIS_URL: redis://redis:6379
+      AWS_REGION: us-east-1
+      # No AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY — the EC2 instance
+      # profile (noeticai-ec2-role + noeticai-server-policy, see
+      # infra/iam/) supplies credentials via the SDK default provider chain.
+      NOETICAI_S3_BUCKET: noeticai-docs-prod
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    # No published ports — only Caddy (same compose network) reverse-proxies to it.
+
+  # NOTE (AWS rollout audit finding): per the verified prod-rollout facts,
+  # apps/web + apps/landing deploy to Vercel, not this box. This service is
+  # kept ONLY because .github/workflows/deploy.yml already builds+deploys a
+  # `web` image here (`docker compose ... up -d ... server web`) — removing
+  # it would break that existing workflow step. Reconcile before go-live:
+  # either (a) drop the web build/deploy step from deploy.yml once Vercel is
+  # confirmed canonical, and remove this service + its Caddy route, or
+  # (b) keep both running temporarily during the Vercel migration. See
+  # docs/pipelines/2026-07-05-bedrock-only-migration/04-aws-rollout.md.
+  web:
+    image: ghcr.io/tomas-izuel/noeticai-web:latest
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - server
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - noeticai_caddy_data:/data
+      - noeticai_caddy_config:/config
+
+volumes:
+  noeticai_pg:
+  noeticai_redis:
+  noeticai_caddy_data:
+  noeticai_caddy_config:

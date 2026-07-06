@@ -19,6 +19,17 @@ export function getBedrockClient(region?: string): BedrockRuntimeClient {
 
 const CACHE_POINT_BLOCK = { cachePoint: { type: "default" as const } };
 
+// AWS rollout guard (docs/plans/2026-07-05-production-rollout-plan.md, Etapa
+// 3): if the go-live cachePoint smoke test shows a 4xx for a Nova tier, ops
+// sets NOETICAI_NOVA_CACHE_DISABLED=1 to strip cachePoint markers for
+// `^amazon\.nova-` model ids without a redeploy. Scoped to Nova only so a
+// future non-Nova model (e.g. an Anthropic model on Bedrock) is unaffected.
+const NOVA_MODEL_RE = /^amazon\.nova-/;
+
+function novaCacheDisabledFor(modelId: string): boolean {
+  return process.env.NOETICAI_NOVA_CACHE_DISABLED === "1" && NOVA_MODEL_RE.test(modelId);
+}
+
 /**
  * Phase 5: cachePoint wiring.
  *
@@ -57,9 +68,10 @@ const CACHE_POINT_BLOCK = { cachePoint: { type: "default" as const } };
 export async function converse(args: ConverseArgs): Promise<ConverseResult> {
   const client = getBedrockClient();
 
-  const wantsSystemCache = args.cachePoints?.includes("system") ?? false;
-  const wantsSubjectCache = args.cachePoints?.includes("subject") ?? false;
-  const wantsConceptCache = args.cachePoints?.includes("concept") ?? false;
+  const cacheDisabled = novaCacheDisabledFor(args.modelId);
+  const wantsSystemCache = (args.cachePoints?.includes("system") ?? false) && !cacheDisabled;
+  const wantsSubjectCache = (args.cachePoints?.includes("subject") ?? false) && !cacheDisabled;
+  const wantsConceptCache = (args.cachePoints?.includes("concept") ?? false) && !cacheDisabled;
 
   // System array.
   const systemBlocks: SystemContentBlock[] = [];

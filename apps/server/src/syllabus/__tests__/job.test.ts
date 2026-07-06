@@ -135,11 +135,12 @@ mock.module("../../db", () => ({
 }));
 
 // ---------------------------------------------------------------------------
-// FS mock
+// Storage mock (AWS rollout — job.ts reads the PDF from S3 via storage.ts
+// instead of node:fs/promises + an absolute filesystem path).
 // ---------------------------------------------------------------------------
 
-mock.module("node:fs/promises", () => ({
-  readFile: mock(async () => Buffer.from([0x25, 0x50, 0x44, 0x46])),
+mock.module("../storage", () => ({
+  readSyllabusPdf: mock(async () => new Uint8Array([0x25, 0x50, 0x44, 0x46])),
 }));
 
 // ---------------------------------------------------------------------------

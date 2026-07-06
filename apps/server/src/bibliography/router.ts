@@ -1,11 +1,10 @@
 import { Hono } from "hono";
 import { createHash } from "node:crypto";
-import { unlink } from "node:fs/promises";
 import { z } from "zod";
 import { auth } from "../auth";
 import { pool } from "../db";
 import { embed } from "../ai";
-import { storeSourcePdf, resolveSourcePath } from "./storage";
+import { storeSourcePdf, deleteSourcePdf } from "./storage";
 import { enqueueSourceIngest } from "../queue";
 
 export const bibliographyRouter = new Hono();
@@ -353,13 +352,12 @@ bibliographyRouter.delete("/api/sources/:id", async (c) => {
   // Delete row (cascades to source_chunks + source_chunk_embeddings via FK).
   await pool.query(`DELETE FROM sources WHERE id = $1`, [sourceId]);
 
-  // Best-effort: remove on-disk PDF.
+  // Best-effort: remove the PDF object from S3.
   if (source.source_path) {
     try {
-      const absolutePath = resolveSourcePath(source.source_path);
-      await unlink(absolutePath);
+      await deleteSourcePdf(source.source_path);
     } catch {
-      // leftover file is a janitor problem, not a correctness problem
+      // leftover object is a janitor problem, not a correctness problem
     }
   }
 
