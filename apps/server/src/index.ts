@@ -6,6 +6,10 @@ import { env } from "./env";
 import { pool } from "./db";
 import { auth } from "./auth";
 import { healthReport } from "./health";
+import { resolveAllowedOrigins } from "./http/cors";
+// Side-effect import: registers the Bedrock/Nova usage sink that persists
+// cost_events rows (AWS rollout — packages/ai/src/budget.ts cost tracking).
+import "./ai/cost-sink";
 import { startWorkers } from "./queue";
 import { smokeLlmRouter } from "./dev/smoke-llm";
 import { ingestRouter } from "./dev/ingest";
@@ -26,8 +30,9 @@ app.use("*", logger());
 app.use(
   "*",
   cors({
-    // env.WEB_URL is the canonical web origin (3000). 5173 = landing.
-    origin: [env.WEB_URL, "http://localhost:5173"],
+    // AWS rollout: localhost origins are only allowed outside production.
+    // See ./http/cors.ts for the NODE_ENV / NOETICAI_ALLOWED_ORIGINS logic.
+    origin: resolveAllowedOrigins(),
     credentials: true,
   }),
 );
