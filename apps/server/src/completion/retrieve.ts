@@ -1,6 +1,5 @@
 import { pool } from "../db";
 import { embed } from "../ai";
-import { env } from "../env";
 
 export interface RetrievedChunk {
   chunkId: string;
@@ -29,13 +28,8 @@ export interface RetrieveInput {
 }
 
 const DEFAULT_K = 10;
-// Spec floor (plan.md §1.6) is 0.55 on Cohere v3. bge-m3 (Ollama dev backend)
-// produces cosines ~0.10–0.20 lower across the board — even relevant chunks
-// land at 0.40–0.55 and would be filtered out. Mirrors the
-// DEV_OLLAMA_THRESHOLDS pattern in apps/server/src/audit/router.ts. Remove on
-// Bedrock cutover (tracked in prod-changes.md Phase 5 dev shortcuts).
-export const SIMILARITY_FLOOR =
-  env.NOETICAI_AI_BACKEND === "ollama" ? 0.4 : 0.55;
+// Spec floor (plan.md §1.6) — 0.55 cosine similarity on Titan v2 / Cohere v3.
+export const SIMILARITY_FLOOR = 0.55;
 const MAX_CHUNKS_PER_SOURCE = 3;
 
 /**
