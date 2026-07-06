@@ -2,7 +2,7 @@ import { pool } from "./db";
 import { redis } from "./redis/client";
 import { queues } from "./queue";
 import { llm, embed } from "./ai";
-import { healthSkipAi, env } from "./env";
+import { healthSkipAi } from "./env";
 
 interface SubsystemResult {
   ok: boolean;
@@ -14,7 +14,7 @@ interface SubsystemResult {
 
 interface HealthReport {
   status: "ok" | "degraded";
-  backend: "bedrock" | "ollama";
+  backend: "bedrock";
   subsystems: {
     db: SubsystemResult;
     redis: SubsystemResult;
@@ -88,7 +88,7 @@ export async function healthReport(): Promise<HealthReport> {
   const allOk = [db, rds, llmRes, embRes, bull].every((s) => s.ok);
   return {
     status: allOk ? "ok" : "degraded",
-    backend: env.NOETICAI_AI_BACKEND,
+    backend: "bedrock",
     subsystems: {
       db,
       redis: rds,
