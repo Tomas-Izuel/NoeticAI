@@ -17,9 +17,7 @@
  *
  * Requirements:
  *   NOETICAI_EVAL_LIVE=1   — opt-in gate; self-skips without it.
- *   NOETICAI_AI_BACKEND=bedrock — kill criterion is Bedrock-only; Ollama
- *                                  uses a different model (gemma4:e4b) and
- *                                  the 0.95 gate is not meaningful on it.
+ *   Bedrock-only — the 0.95 gate is calibrated against Bedrock models.
  *
  * Timeout: 600 000 ms (10 min) — 30 sequential LLM calls.
  */
@@ -29,7 +27,6 @@ import { join } from "node:path";
 import { z } from "zod";
 import { pool } from "../src/db";
 import { embed, llm } from "../src/ai";
-import { env } from "../src/env";
 import { retrieveChunksForConcept } from "../src/completion/retrieve";
 import { buildCompletionPrompt } from "../src/completion/prompt";
 import { runGuard } from "../src/completion/guard";
@@ -58,15 +55,6 @@ const FixtureSchema = z.object({
 test("citation precision ≥ 0.95 on 30-tuple golden corpus", async () => {
   if (!LIVE) {
     console.log("[eval:citation-precision] NOETICAI_EVAL_LIVE != 1 — skipping.");
-    return;
-  }
-
-  if (env.NOETICAI_AI_BACKEND === "ollama") {
-    console.log(
-      "[eval:citation-precision] KILL-CRITERION GATE REQUIRES BEDROCK. " +
-        "Current backend is ollama (model: gemma4:e4b). " +
-        "Re-run with NOETICAI_AI_BACKEND=bedrock to validate the ≥ 0.95 citation precision gate.",
-    );
     return;
   }
 
@@ -251,7 +239,7 @@ test("citation precision ≥ 0.95 on 30-tuple golden corpus", async () => {
       : 0;
 
   console.log(
-    `[eval:citation-precision] backend=${env.NOETICAI_AI_BACKEND} ` +
+    `[eval:citation-precision] backend=bedrock ` +
       `mean precision=${(meanPrecision * 100).toFixed(1)}% over ${precisions.length} tuples`,
   );
 

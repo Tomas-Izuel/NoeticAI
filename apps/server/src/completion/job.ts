@@ -167,8 +167,9 @@ export async function runCompletionJob(
     cacheWriteInputTokens: result.usage.cacheWriteInputTokens ?? 0,
   };
 
-  // 7. Record usage for cost tracking.
-  recordUsage({ tier: "sonnet", modelId: result.modelId, usage: result.usage });
+  // 7. Record usage for cost tracking (AWS rollout — subjectId is an
+  // aggregation key on cost_events; see packages/ai/src/budget.ts).
+  recordUsage({ tier: "sonnet", modelId: result.modelId, usage: result.usage, subjectId });
 
   // 8. Run hallucination guard.
   const guardResult = await runGuard({

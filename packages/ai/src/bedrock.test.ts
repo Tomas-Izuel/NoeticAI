@@ -6,7 +6,7 @@
  * the `input` property of the ConverseCommand (the object passed to its constructor)
  * to verify cachePoint block placement.
  */
-import { describe, test, expect, mock, beforeEach } from "bun:test";
+import { describe, test, expect, mock, beforeEach, afterEach } from "bun:test";
 
 // ---------------------------------------------------------------------------
 // Capture the last ConverseCommand input across all calls.
@@ -322,5 +322,91 @@ describe("layeredContext + args.messages ordering", () => {
     // Third message is args.messages[1].
     expect(msgs[2]?.role).toBe("user");
     expect(msgs[2]?.content[0]?.["text"]).toBe("Follow-up question.");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// AWS rollout — NOETICAI_NOVA_CACHE_DISABLED guard.
+//
+// Etapa 3 of docs/plans/2026-07-05-production-rollout-plan.md: if a Nova
+// smoke test at go-live shows a 4xx on cachePoint, ops sets
+// NOETICAI_NOVA_CACHE_DISABLED=1 and cachePoint blocks must be defensively
+// stripped for `^amazon\.nova-` model ids WITHOUT a code deploy/rollback.
+// ---------------------------------------------------------------------------
+
+describe("NOETICAI_NOVA_CACHE_DISABLED guard", () => {
+  const ORIGINAL = process.env.NOETICAI_NOVA_CACHE_DISABLED;
+
+  afterEach(() => {
+    if (ORIGINAL === undefined) delete process.env.NOETICAI_NOVA_CACHE_DISABLED;
+    else process.env.NOETICAI_NOVA_CACHE_DISABLED = ORIGINAL;
+  });
+
+  test("strips all cachePoint blocks for amazon.nova-* models when set to '1'", async () => {
+    process.env.NOETICAI_NOVA_CACHE_DISABLED = "1";
+    await converse({
+      modelId: "amazon.nova-lite-v1:0",
+      messages: [],
+      system: "System prompt.",
+      cachePoints: ["system", "subject", "concept"],
+      layeredContext: {
+        subject: "Subject context",
+        concept: "Concept context",
+        userTurn: "User task.",
+      },
+    });
+
+    const sys = lastCommandInput?.["system"] as Array<Record<string, unknown>>;
+    expect(countCachePoints(sys)).toBe(0);
+
+    const msgs = lastCommandInput?.["messages"] as Array<{
+      role: string;
+      content: Array<Record<string, unknown>>;
+    }>;
+    expect(countCachePoints(msgs[0]!.content)).toBe(0);
+
+    // The text content itself must still be sent — only cachePoint markers
+    // are stripped, not the underlying prompt.
+    expect(sys.some((b) => b["text"] === "System prompt.")).toBe(true);
+    expect(msgs[0]!.content.some((b) => b["text"] === "Subject context")).toBe(true);
+  });
+
+  test("does NOT strip cachePoint blocks for non-Nova model ids even when set", async () => {
+    process.env.NOETICAI_NOVA_CACHE_DISABLED = "1";
+    await converse({
+      modelId: "anthropic.claude-sonnet-4-test",
+      messages: [],
+      system: "System prompt.",
+      cachePoints: ["system"],
+    });
+
+    const sys = lastCommandInput?.["system"] as Array<Record<string, unknown>>;
+    expect(countCachePoints(sys)).toBe(1);
+  });
+
+  test("does not strip cachePoint blocks for Nova models when unset", async () => {
+    delete process.env.NOETICAI_NOVA_CACHE_DISABLED;
+    await converse({
+      modelId: "amazon.nova-micro-v1:0",
+      messages: [],
+      system: "System prompt.",
+      cachePoints: ["system"],
+    });
+
+    const sys = lastCommandInput?.["system"] as Array<Record<string, unknown>>;
+    expect(countCachePoints(sys)).toBe(1);
+  });
+
+  test("does not strip when explicitly set to '0'", async () => {
+    process.env.NOETICAI_NOVA_CACHE_DISABLED = "0";
+    await converse({
+      modelId: "amazon.nova-pro-v1:0",
+      messages: [],
+      system: "System prompt.",
+      cachePoints: ["system"],
+    });
+
+    const sys = lastCommandInput?.["system"] as Array<Record<string, unknown>>;
+    expect(countCachePoints(sys)).toBe(1);
   });
 });

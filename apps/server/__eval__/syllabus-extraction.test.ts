@@ -1,7 +1,6 @@
 /**
  * Phase 2 eval gate (implementation.md §"Phase 2 / Validation gate"):
- *   - Concept-extraction precision ≥ 0.85 vs. golden labels (Bedrock only)
- *   - On Ollama: precision > 0 (smoke test only); logs observed precision.
+ *   - Concept-extraction precision ≥ 0.85 vs. golden labels (Bedrock-only)
  *   - Requires: apps/server/__eval__/syllabus-fixture.pdf (user-provided)
  *               apps/server/__eval__/syllabus-golden.json (user-provided)
  *   - Self-skips if either fixture file is absent or NOETICAI_EVAL_LIVE != "1".
@@ -21,7 +20,6 @@ import { sql } from "drizzle-orm";
 import { schema } from "@noeticai/db";
 import { db } from "../src/db";
 import { runSyllabusExtraction } from "../src/syllabus/job";
-import { env } from "../src/env";
 
 const EVAL_DIR = import.meta.dir;
 const FIXTURE_PDF = join(EVAL_DIR, "syllabus-fixture.pdf");
@@ -220,11 +218,6 @@ test("Phase 2 syllabus extraction precision", async () => {
     console.log("unmatched concepts:\n  " + misses.join("\n  "));
   }
 
-  // On Ollama (dev): just assert > 0 and log — don't enforce 0.85.
-  // On Bedrock (prod): must meet the Phase 2 quality gate.
-  if (env.NOETICAI_AI_BACKEND === "ollama") {
-    expect(precision).toBeGreaterThan(0);
-  } else {
-    expect(precision).toBeGreaterThanOrEqual(0.85);
-  }
+  // Bedrock-only: must meet the Phase 2 quality gate.
+  expect(precision).toBeGreaterThanOrEqual(0.85);
 }, 300_000);

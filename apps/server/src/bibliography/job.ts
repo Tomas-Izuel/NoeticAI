@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { pool } from "../db";
 import { embed } from "../ai";
 import { extractPdfPages } from "./extract";
 import { fetchUrl } from "./fetch-url";
 import { chunkPages, type SourceChunk } from "./chunker";
-import { resolveSourcePath } from "./storage";
+import { readSourcePdf } from "./storage";
 
 // ---------------------------------------------------------------------------
 // Embed constants — mirror apps/server/src/syllabus/job.ts
@@ -79,8 +78,7 @@ export async function runSourceIngestJob(opts: {
     if (!source.source_path) {
       throw new Error(`sourceId=${sourceId} has kind=pdf but no source_path`);
     }
-    const absolutePath = resolveSourcePath(source.source_path);
-    const pdfBytes = await readFile(absolutePath);
+    const pdfBytes = await readSourcePdf(source.source_path);
     const { pages, pageCount: pc } = await extractPdfPages(new Uint8Array(pdfBytes));
     pageCount = pc;
     byteCount = pdfBytes.length;

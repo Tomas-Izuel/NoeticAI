@@ -19,15 +19,7 @@ const EnvSchema = z.object({
   DATABASE_URL: z.string().url(),
   REDIS_URL: z.string().url(),
 
-  // AI backend selector. "bedrock" = production (AWS Bedrock); "ollama" = local dev.
-  NOETICAI_AI_BACKEND: z.enum(["bedrock", "ollama"]).default("bedrock"),
-
-  // --- Ollama settings (only active when NOETICAI_AI_BACKEND=ollama) ---
-  OLLAMA_BASE_URL: z.string().url().default("http://localhost:11434"),
-  NOETICAI_OLLAMA_LLM_MODEL: z.string().min(1).default("gemma4:e4b"),
-  NOETICAI_OLLAMA_EMBED_MODEL: z.string().min(1).default("bge-m3"),
-
-  // --- AWS / Bedrock settings (only active when NOETICAI_AI_BACKEND=bedrock) ---
+  // --- AWS / Bedrock settings ---
   AWS_REGION: z.string().min(1),
   // Optional: when absent, the AWS SDK falls through to the EC2 instance profile
   // credential provider in production. Required for local dev (no instance role)
@@ -35,9 +27,11 @@ const EnvSchema = z.object({
   AWS_ACCESS_KEY_ID: z.string().min(1).optional(),
   AWS_SECRET_ACCESS_KEY: z.string().min(1).optional(),
 
-  NOETICAI_BEDROCK_OPUS_ID: z.string().min(1),
-  NOETICAI_BEDROCK_SONNET_ID: z.string().min(1),
-  NOETICAI_BEDROCK_HAIKU_ID: z.string().min(1),
+  // Bedrock-only (plan.md §"Etapa 1"). Defaults are the Nova model IDs
+  // verified available in us-east-1, account 445363793757.
+  NOETICAI_BEDROCK_OPUS_ID: z.string().min(1).default("amazon.nova-pro-v1:0"),
+  NOETICAI_BEDROCK_SONNET_ID: z.string().min(1).default("amazon.nova-lite-v1:0"),
+  NOETICAI_BEDROCK_HAIKU_ID: z.string().min(1).default("amazon.nova-micro-v1:0"),
   // Notes/sources default to Spanish per project context. Override per-subject
   // when an English-only Subject lands (plan.md §4.2 multilingual note).
   NOETICAI_BEDROCK_EMBED_ID: z.string().min(1).default("amazon.titan-embed-text-v2:0"),
@@ -68,9 +62,7 @@ const EnvSchema = z.object({
 
   SECRET_BOX_KEY: base64Bytes(32),
 
-  // "1" → skip AI pings in /health (saves dev tokens/time).
-  // Despite the legacy env var name "BEDROCK", this flag skips whichever
-  // backend (bedrock or ollama) is currently active.
+  // "1" → skip AI pings (llm + embed) in /health (saves dev tokens/time).
   NOETICAI_HEALTH_SKIP_BEDROCK: z.enum(["0", "1"]).default("0"),
 
   PORT: z.coerce.number().int().positive().default(8080),
@@ -93,8 +85,6 @@ function loadEnv(): Env {
 
 export const env: Env = loadEnv();
 
-// Renamed from healthSkipBedrock — the env var name is intentionally preserved
-// to avoid downstream churn; the flag now skips whichever backend is active.
 export const healthSkipAi = env.NOETICAI_HEALTH_SKIP_BEDROCK === "1";
 
 // Returns true only when all three Notion OAuth env vars are present and

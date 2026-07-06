@@ -3,32 +3,9 @@ import { createHash } from "node:crypto";
 import { pool } from "../db";
 import { auth } from "../auth";
 import { embed } from "../ai";
-import { DEFAULT_THRESHOLDS, type Thresholds } from "@noeticai/audit-core";
+import { DEFAULT_THRESHOLDS } from "@noeticai/audit-core";
 import { enqueueAuditRun } from "../queue";
 import { env } from "../env";
-
-// Dev thresholds for the Ollama backend. bge-m3 produces lower absolute
-// cosine scores than Cohere v3 — typical top-1 between unrelated-but-
-// adjacent topics is ~0.45–0.55 vs. ~0.60–0.75 on Cohere. Without lowering,
-// the audit returns all-red on dogfood data even when the pipeline is
-// healthy. Production (Bedrock) keeps DEFAULT_THRESHOLDS verbatim.
-//
-// Tracked in prod-changes.md: re-run the eval gate on Bedrock to confirm
-// the kill-criterion thresholds (0.85 verdict accuracy) hold under prod
-// values, not these dev values.
-const DEV_OLLAMA_THRESHOLDS: Thresholds = {
-  greenDepth: 0.6,
-  amberDepth: 0.4,
-  minFragmentsForGreen: 2,
-  conflictMinFragments: 3,
-  hallucinationGuardSimilarity: 0.7,
-};
-
-function thresholdsForBackend(): Thresholds {
-  return env.NOETICAI_AI_BACKEND === "ollama"
-    ? DEV_OLLAMA_THRESHOLDS
-    : DEFAULT_THRESHOLDS;
-}
 
 export const auditRouter = new Hono();
 
@@ -113,13 +90,8 @@ auditRouter.post("/api/audit/runs", async (c) => {
   // Snapshot the model ids at enqueue time.
   const modelsJson = {
     embed: embed.defaultModelId,
-    haiku:
-      env.NOETICAI_AI_BACKEND === "ollama"
-        ? `ollama:${env.NOETICAI_OLLAMA_LLM_MODEL}`
-        : env.NOETICAI_BEDROCK_HAIKU_ID,
+    haiku: env.NOETICAI_BEDROCK_HAIKU_ID,
   };
-
-  const thresholds = thresholdsForBackend();
 
   await pool.query(
     `INSERT INTO audit_runs (
@@ -129,7 +101,7 @@ auditRouter.post("/api/audit/runs", async (c) => {
       auditRunId,
       subjectId,
       syllabusId,
-      JSON.stringify(thresholds),
+      JSON.stringify(DEFAULT_THRESHOLDS),
       JSON.stringify(modelsJson),
     ],
   );

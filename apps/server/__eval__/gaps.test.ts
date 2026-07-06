@@ -1,8 +1,7 @@
 /**
  * Phase 3 eval gate (phase3-plan.md §10.1):
- *   - Gap precision and recall both ≥ 0.85 on the Phase-1 stub fixture.
+ *   - Gap precision and recall both ≥ 0.85 on the Phase-1 stub fixture (Bedrock-only).
  *   - Golden gap set is hand-labelled per concept for the 8 Spanish stub notes.
- *   - On Ollama: expect noisy gap sets (verdicts differ from Bedrock) — smoke only.
  *   - Self-skips if NOETICAI_EVAL_LIVE != "1" or gaps-golden.json is absent.
  *
  * gaps-golden.json shape:
@@ -16,7 +15,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { pool } from "../src/db";
-import { env } from "../src/env";
 
 const EVAL_DIR = import.meta.dir;
 const GOLDEN_JSON = join(EVAL_DIR, "gaps-golden.json");
@@ -76,21 +74,13 @@ test("gap precision and recall gate", async () => {
   const precision = emittedSet.size === 0 ? 0 : truePositives / emittedSet.size;
   const recall = expectedSet.size === 0 ? 1 : truePositives / expectedSet.size;
 
-  const backend = env.NOETICAI_AI_BACKEND;
-
   console.log(
-    `[eval:gaps] backend=${backend} ` +
+    `[eval:gaps] backend=bedrock ` +
       `precision=${(precision * 100).toFixed(1)}% ` +
       `recall=${(recall * 100).toFixed(1)}% ` +
       `emitted=${emittedSet.size} expected=${expectedSet.size} tp=${truePositives}`,
   );
 
-  if (backend === "bedrock") {
-    expect(precision).toBeGreaterThanOrEqual(PRECISION_RECALL_GATE);
-    expect(recall).toBeGreaterThanOrEqual(PRECISION_RECALL_GATE);
-  } else {
-    console.log(
-      `[eval:gaps] Ollama backend — precision/recall gate (${PRECISION_RECALL_GATE}) not enforced.`,
-    );
-  }
+  expect(precision).toBeGreaterThanOrEqual(PRECISION_RECALL_GATE);
+  expect(recall).toBeGreaterThanOrEqual(PRECISION_RECALL_GATE);
 });

@@ -18,8 +18,7 @@
  *
  * Requirements:
  *   NOETICAI_EVAL_LIVE=1          — opt-in gate; self-skips without it.
- *   NOETICAI_AI_BACKEND=bedrock   — Bedrock Sonnet required; kill criterion
- *                                   is not meaningful on Ollama/gemma4:e4b.
+ *   Bedrock-only — kill criterion is calibrated against Bedrock Sonnet.
  *
  * Timeout: 600 000 ms (10 min) — 10 LLM + guard calls with re-embedding.
  */
@@ -29,7 +28,6 @@ import { join } from "node:path";
 import { z } from "zod";
 import { pool } from "../src/db";
 import { embed, llm } from "../src/ai";
-import { env } from "../src/env";
 import type { RetrievedChunk } from "../src/completion/retrieve";
 import { buildCompletionPrompt } from "../src/completion/prompt";
 import { runGuard } from "../src/completion/guard";
@@ -56,15 +54,6 @@ const FixtureSchema = z.object({
 test("hallucination guard returns null 100% on 10-case fixture", async () => {
   if (!LIVE) {
     console.log("[eval:hallucination-guard] NOETICAI_EVAL_LIVE != 1 — skipping.");
-    return;
-  }
-
-  if (env.NOETICAI_AI_BACKEND === "ollama") {
-    console.log(
-      "[eval:hallucination-guard] KILL-CRITERION GATE REQUIRES BEDROCK. " +
-        "Current backend is ollama (model: gemma4:e4b). " +
-        "Re-run with NOETICAI_AI_BACKEND=bedrock to validate the 100% null kill criterion.",
-    );
     return;
   }
 
@@ -242,7 +231,7 @@ test("hallucination guard returns null 100% on 10-case fixture", async () => {
   }
 
   console.log(
-    `[eval:hallucination-guard] backend=${env.NOETICAI_AI_BACKEND} ` +
+    `[eval:hallucination-guard] backend=bedrock ` +
       `all ${fixture.cases.length} cases returned null (guard ok=false) — kill criterion PASSED.`,
   );
 }, 600_000);
