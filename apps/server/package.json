@@ -13,6 +13,7 @@
     "reset": "bun run scripts/reset.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.717.0",
     "@noeticai/ai": "workspace:*",
     "@noeticai/audit-core": "workspace:*",
     "@noeticai/connector-core": "workspace:*",
