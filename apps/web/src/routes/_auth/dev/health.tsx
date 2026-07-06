@@ -11,7 +11,7 @@ interface Sub {
 
 interface Health {
   status: "ok" | "degraded";
-  backend: "bedrock" | "ollama";
+  backend: "bedrock";
   subsystems: {
     db: Sub;
     redis: Sub;
