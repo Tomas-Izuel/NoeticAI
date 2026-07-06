@@ -13,9 +13,9 @@ retrieveRouter.get("/dev/retrieve", async (c) => {
   if (!q) return c.json({ error: "missing q" }, 400);
   const k = Math.min(Number(c.req.query("k") ?? 5), 20);
 
-  // Use whatever model the active embed client defaults to (bge-m3 for
-  // Ollama, amazon.titan-embed-text-v2:0 for Bedrock). The retrieved rows
-  // are filtered by result.modelId so we only compare same-model vectors.
+  // Use whatever model the active embed client defaults to
+  // (amazon.titan-embed-text-v2:0 on Bedrock). The retrieved rows are
+  // filtered by result.modelId so we only compare same-model vectors.
   const result = await embed.embed({
     texts: [q],
     inputType: "search_query",

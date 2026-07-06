@@ -14,7 +14,7 @@ import { z } from "zod";
  *
  * Bedrock-only: intentionally strict. This used to fall back to salvaging
  * truncated JSON and to extracting the outermost {...}/[...] block from
- * prose — dev leniency for gemma's noisier Ollama output. On Bedrock that
+ * prose — leniency added for a noisier local-dev model. On Bedrock that
  * leniency only masks prompt-contract drift, so it now fails noisy instead.
  */
 export function parseLlmJson<T>(raw: string, schema: z.ZodType<T>): T {

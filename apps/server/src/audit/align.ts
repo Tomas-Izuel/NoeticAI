@@ -292,18 +292,17 @@ export async function runAlignment(input: AlignmentInput): Promise<{
         });
         haikuCalls += 1;
 
-        // Resilience: if the verdict call returns empty or unparseable JSON
-        // (gemma sometimes refuses array-output prompts), don't fail the
-        // whole audit — log + skip this concept (treat all candidates as
-        // off-topic, so no links are persisted; mastery_score lands red).
+        // Resilience: if the verdict call returns empty or unparseable JSON,
+        // don't fail the whole audit — log + skip this concept (treat all
+        // candidates as off-topic, so no links are persisted; mastery_score
+        // lands red).
         let verdicts: z.infer<typeof VerdictSchema>;
         try {
           if (!result.text || !result.text.trim()) {
             throw new Error(
               `empty response from Haiku ` +
                 `(model=${result.modelId}, stop=${result.stopReason ?? "?"}, ` +
-                `output_tokens=${result.usage.outputTokens}). ` +
-                `On Ollama, gemma occasionally refuses array-output prompts.`,
+                `output_tokens=${result.usage.outputTokens}).`,
             );
           }
           verdicts = parseLlmJson(result.text, VerdictSchema);

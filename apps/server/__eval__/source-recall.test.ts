@@ -5,7 +5,7 @@
  *   2. pages_label spot checks: ≥ 8/10 positions match expected label.
  *   3. Source retrieval recall: ≥ 8/10 queries find expectedSourceTitle in top-3.
  *
- * Requires live infra (Postgres + Redis + Ollama/Bedrock) AND the fixture PDF.
+ * Requires live infra (Postgres + Redis + Bedrock) AND the fixture PDF.
  * Set NOETICAI_EVAL_LIVE=1 to opt in. Without it, this test self-skips.
  * CI runs without NOETICAI_EVAL_LIVE=1 — the skeleton stays green when infra
  * is offline.

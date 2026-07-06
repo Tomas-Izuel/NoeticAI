@@ -20,16 +20,13 @@
  *
  * Requirements:
  *   NOETICAI_EVAL_LIVE=1          — opt-in gate; self-skips without it.
- *   NOETICAI_AI_BACKEND=bedrock   — Bedrock required.
- *                                   On Ollama, cacheReadInputTokens is always 0
- *                                   so the hit rate gate would always fail.
+ *   Bedrock-only.
  *
  * Timeout: 600 000 ms (10 min).
  */
 import { test, expect } from "bun:test";
 import { pool } from "../src/db";
 import { embed, llm } from "../src/ai";
-import { env } from "../src/env";
 import { buildCompletionPrompt } from "../src/completion/prompt";
 
 const LIVE = process.env.NOETICAI_EVAL_LIVE === "1";
@@ -39,16 +36,6 @@ const HIT_RATE_GATE = 0.7;
 test("cache-hit rate ≥ 70% on sequential 80-concept sweep", async () => {
   if (!LIVE) {
     console.log("[eval:cache-hit-sweep] NOETICAI_EVAL_LIVE != 1 — skipping.");
-    return;
-  }
-
-  if (env.NOETICAI_AI_BACKEND === "ollama") {
-    console.log(
-      "[eval:cache-hit-sweep] BEDROCK REQUIRED. " +
-        "Current backend is ollama — cacheReadInputTokens is always 0 on Ollama " +
-        "(cachePoints are silently no-ops for the Ollama client). " +
-        "Re-run with NOETICAI_AI_BACKEND=bedrock to validate the ≥ 70% cache-hit rate gate.",
-    );
     return;
   }
 
@@ -185,7 +172,7 @@ test("cache-hit rate ≥ 70% on sequential 80-concept sweep", async () => {
       : 0;
 
   console.log(
-    `[eval:cache-hit-sweep] backend=${env.NOETICAI_AI_BACKEND} ` +
+    `[eval:cache-hit-sweep] backend=bedrock ` +
       `totalInput=${totalInput} totalCacheRead=${totalCacheRead} ` +
       `totalCacheWrite=${totalCacheWrite} freshInput=${freshInput} ` +
       `hitRate=${(hitRate * 100).toFixed(1)}%`,

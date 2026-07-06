@@ -120,10 +120,9 @@ export async function runIngest(opts: {
   }
 
   // Skip fragments that already have an embedding for the active model.
-  // The model is whatever the configured embed client uses — Cohere on
-  // Bedrock in prod, bge-m3 on Ollama in dev. Per-Subject language routing
-  // (multilingual vs english) lands when subjects.lang drives a per-call
-  // override in Phase 2.
+  // The model is whatever the configured embed client uses (Titan v2 on
+  // Bedrock). Per-Subject language routing (multilingual vs english) lands
+  // when subjects.lang drives a per-call override in Phase 2.
   const modelId = embed.defaultModelId;
   let embeddingsSkipped = 0;
   let embeddingsAdded = 0;

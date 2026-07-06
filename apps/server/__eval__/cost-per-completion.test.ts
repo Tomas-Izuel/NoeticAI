@@ -21,12 +21,10 @@
  *
  * Requirements:
  *   NOETICAI_EVAL_LIVE=1          — opt-in gate; self-skips without it.
- *   NOETICAI_AI_BACKEND=bedrock   — cost rates are Bedrock-specific;
- *                                   Ollama has no real token costs.
+ *   Bedrock-only — cost rates below are Bedrock-specific.
  */
 import { test, expect } from "bun:test";
 import { pool } from "../src/db";
-import { env } from "../src/env";
 
 const LIVE = process.env.NOETICAI_EVAL_LIVE === "1";
 const COST_GATE_USD = 0.05;
@@ -60,15 +58,6 @@ test("mean cost per completion < $0.05", async () => {
     return;
   }
 
-  if (env.NOETICAI_AI_BACKEND === "ollama") {
-    console.log(
-      "[eval:cost-per-completion] BEDROCK REQUIRED. " +
-        "Current backend is ollama — token costs are not meaningful on Ollama. " +
-        "Re-run with NOETICAI_AI_BACKEND=bedrock to validate the < $0.05 cost gate.",
-    );
-    return;
-  }
-
   // Read the most recent 30 persisted completions from Bedrock Anthropic models.
   // These are expected to be rows produced by citation-precision.test.ts or a
   // live completion run against the fixture subject.
@@ -94,7 +83,7 @@ test("mean cost per completion < $0.05", async () => {
     console.log(
       "[eval:cost-per-completion] FIXTURE NOT YET POPULATED — no persisted completions found " +
         "with model_id LIKE 'anthropic.%'. " +
-        "Run citation-precision.test.ts with NOETICAI_EVAL_LIVE=1 NOETICAI_AI_BACKEND=bedrock first " +
+        "Run citation-precision.test.ts with NOETICAI_EVAL_LIVE=1 first " +
         "to populate the completions table.",
     );
     // Explicit skip — not a silent pass.
@@ -130,7 +119,7 @@ test("mean cost per completion < $0.05", async () => {
   const maxCost = Math.max(...costs);
 
   console.log(
-    `[eval:cost-per-completion] backend=${env.NOETICAI_AI_BACKEND} ` +
+    `[eval:cost-per-completion] backend=bedrock ` +
       `n=${costs.length} mean=$${meanCost.toFixed(5)} ` +
       `min=$${minCost.toFixed(5)} max=$${maxCost.toFixed(5)}`,
   );

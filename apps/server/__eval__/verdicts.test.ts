@@ -1,7 +1,6 @@
 /**
  * Phase 3 eval gate (phase3-plan.md §10.1):
- *   - Verdict accuracy ≥ 0.85 vs. 200-tuple golden corpus (Bedrock only).
- *   - On Ollama: expect 0.50–0.70; do not block on it.
+ *   - Verdict accuracy ≥ 0.85 vs. 200-tuple golden corpus (Bedrock-only).
  *   - When corpus has < 200 tuples, log a warning and pass; enforce gate at ≥ 200.
  *   - Requires: apps/server/__eval__/verdicts.json (see shape below).
  *   - Self-skips if NOETICAI_EVAL_LIVE != "1".
@@ -21,7 +20,6 @@ import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { llm } from "../src/ai";
-import { env } from "../src/env";
 import { buildVerdictPrompt } from "../src/audit/prompt";
 import { parseLlmJson } from "../src/ai/json";
 
@@ -102,17 +100,10 @@ test("verdict accuracy gate", async () => {
   }
 
   const accuracy = correct / total;
-  const backend = env.NOETICAI_AI_BACKEND;
 
   console.log(
-    `[eval:verdicts] backend=${backend} accuracy=${(accuracy * 100).toFixed(1)}% (${correct}/${total})`,
+    `[eval:verdicts] backend=bedrock accuracy=${(accuracy * 100).toFixed(1)}% (${correct}/${total})`,
   );
 
-  if (backend === "bedrock") {
-    expect(accuracy).toBeGreaterThanOrEqual(ACCURACY_GATE);
-  } else {
-    console.log(
-      `[eval:verdicts] Ollama backend — accuracy gate (${ACCURACY_GATE}) not enforced.`,
-    );
-  }
+  expect(accuracy).toBeGreaterThanOrEqual(ACCURACY_GATE);
 });
